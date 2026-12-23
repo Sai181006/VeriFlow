@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from fractions import Fraction
+import json
 
 from .lexer import Span
 from .semantics import CheckedProgram, TypedExpression
@@ -130,4 +131,57 @@ def format_bytecode(program: BytecodeProgram) -> str:
             operand = f" {instruction.operand}" if instruction.operand is not None else ""
             lines.append(f"    {offset:04d}  {instruction.opcode}{operand}")
     lines.append("  PROJECT " + ", ".join(program.selected))
+    return "\n".join(lines)
+
+
+def format_assembly(checked: CheckedProgram) -> str:
+    """Disassemble the actual VM program with labels and row-operation directives.
+
+    Expression instructions are executable by ``execute_expression``. The
+    operation directives describe the surrounding CSV runtime's row control.
+    This is VeriFlow VM assembly, not native processor assembly.
+    """
+    program = compile_program(checked)
+    pipeline = checked.program.pipeline
+    lines = [
+        "; VeriFlow VM assembly (stack machine; not x86/ARM assembly)",
+        "; .operation directives are executed by the CSV row runtime",
+        f".schema {checked.program.schema.name.value}",
+    ]
+    lines.extend(f".field {field.name.value} {field.type.value}"
+                 for field in checked.program.schema.fields)
+    lines.extend((f".program {pipeline.name.value}",
+                  f".input {json.dumps(pipeline.input_path.value, ensure_ascii=False)}"))
+    for number, operation in enumerate(program.operations, 1):
+        metadata = operation.kind.upper()
+        if operation.kind == "let":
+            metadata += f" {operation.target}:{operation.target_type}"
+        elif operation.kind == "require":
+            metadata += f" {json.dumps(operation.message, ensure_ascii=False)}"
+        lines.append(f".operation {number} {metadata}")
+        jump_targets = {
+            offset + int(instruction.operand) + 1
+            for offset, instruction in enumerate(operation.instructions)
+            if instruction.opcode in {"JUMP_IF_FALSE", "JUMP_IF_TRUE"}
+        }
+        for offset, instruction in enumerate(operation.instructions):
+            if offset in jump_targets:
+                lines.append(f"L{number}_{offset:04d}:")
+            if instruction.opcode in {"JUMP_IF_FALSE", "JUMP_IF_TRUE"}:
+                target = offset + int(instruction.operand) + 1
+                operand = f" L{number}_{target:04d}"
+            elif instruction.operand is None:
+                operand = ""
+            elif instruction.opcode == "PUSH_TEXT":
+                operand = " " + json.dumps(instruction.operand, ensure_ascii=False)
+            elif instruction.opcode == "PUSH_BOOL":
+                operand = " true" if instruction.operand else " false"
+            else:
+                operand = f" {instruction.operand}"
+            lines.append(f"    {offset:04d}  {instruction.opcode}{operand}")
+        if len(operation.instructions) in jump_targets:
+            lines.append(f"L{number}_{len(operation.instructions):04d}:")
+        lines.append(".endoperation")
+    lines.append(".project " + ", ".join(program.selected))
+    lines.append(f".emit {json.dumps(pipeline.statements[-1].path.value, ensure_ascii=False)}")
     return "\n".join(lines)

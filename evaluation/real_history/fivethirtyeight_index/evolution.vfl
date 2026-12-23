@@ -1,0 +1,14 @@
+schema Old {
+    dataset_url: text;
+    article_url: text;
+    live: text;
+}
+
+schema New {
+    dataset_url: text;
+    article_url: text;
+}
+
+evolve Old to New {
+    drop live;
+}

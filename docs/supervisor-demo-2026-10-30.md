@@ -12,6 +12,8 @@ selected retained cells."
 The generated code is **VM bytecode and new-schema field bindings**, not a
 standalone Python program or a textual rewritten `.vfl` file. `run` and the
 migration bundle execute the generated plan.
+`assembly` now displays that bytecode as a labeled VeriFlow VM assembly
+listing. It does not claim to emit native x86 or ARM machine code.
 
 ## The three compiler phases to show in the codebase
 
@@ -48,6 +50,7 @@ $checked = & $py -m veriflow check examples/optimization_students.vfl | ConvertF
 $checked.symbols | Select-Object name,type
 & $py -m veriflow explain examples/optimization_students.vfl
 & $py -m veriflow bytecode examples/optimization_students.vfl
+& $py -m veriflow assembly examples/optimization_students.vfl
 & $py optimization_demo.py
 ```
 

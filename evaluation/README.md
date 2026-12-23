@@ -1,14 +1,23 @@
 # Reproducible evaluation
 
 The ten UCI pilot cases test explicit **synthetic** schema changes on real rows;
-their publishers did not make those changes. A separate paired Malaysian ICU
-history tests an actual documented rename and drop. The case files in
+their publishers did not make those changes. Two paired publisher histories
+test actual documented field drops, including a Malaysian ICU rename. The case files in
 `cases/` are the complete pipeline and mapping definitions; `results.json` is
 the raw output from `run_study.py` on Python 3.12.14 and Windows 11. The Git
 base at the start of this work was `d725ff08f0a4d3f0f79ce433368e21f8dfb9c1d1`
 with pre-existing uncommitted work, so the base hash alone does not identify
 the prototype. Preserve these files and record a later revision before
 submission.
+
+The latest integrated study also includes a second actual paired history:
+FiveThirtyEight removed the live field from its public index on 5 January
+2023. The exact publisher before and after CSV files, hash verifier, and
+two study-authored pipelines are documented in
+[the index case](real_history/fivethirtyeight_index/README.md). This history
+has 203 matched rows, 16 with a nonempty dropped value. The current
+integrated JSON contains 16 cases: ten UCI injections, two MoH pipelines,
+two index pipelines, one NYC reenactment, and one collision control.
 
 ## Data and preparation
 
@@ -63,7 +72,13 @@ snapshot. The Malaysian case has actual paired versions with 7,315 matched rows
 and a removed field that is nonzero in 4,060 old rows. The study compares every
 migrated Malaysian row to the actual post-change projection, and separately
 replays the typed pipeline observation. The two Malaysian pipelines reuse the
-same source rows.
+same source rows. The FiveThirtyEight case performs the same full actual-after
+comparison by unique URL pair and independent typed replay. Its affected
+pipeline retains 203 sparse old cells versus 609 full-row cells, with zero
+mismatches on all 203 accepted rows. Guard-only rejects all 203 rows and
+therefore has no accepted-row comparison coverage. Both paired real histories
+are field drops; controlled UCI conversions do not establish an observed
+publisher type-conversion event.
 
 Results include admitted, recovered, and rejected rows; retained cells;
 sidecar, ledger, migrated, and total bundle bytes; three-run median elapsed

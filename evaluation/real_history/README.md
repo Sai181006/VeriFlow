@@ -56,3 +56,23 @@ not evidence that the Ministry used VeriFlow or that its operational pipelines
 matched these two experimental pipelines. Rows are reused between the two
 pipeline cases, and the schema history has a drop and renames but no observed
 decimal-to-integer change.
+
+## FiveThirtyEight index paired schema history
+
+The publisher's [5 January 2023 commit](https://github.com/fivethirtyeight/data/commit/5b8f3fe844b9559e398ae7178d20b58c4dc53fc7)
+removed the live field from index.csv. The exact parent and changed
+publisher files are included in
+[the case folder](fivethirtyeight_index/README.md). The verifier pins
+both Git blob IDs and SHA-256 hashes, checks that all **203** unique
+(dataset_url, article_url) pairs remain aligned, and confirms the after file
+is precisely the old file projected onto those two fields. Sixteen old
+live values are TRUE and 187 are empty.
+
+The study's URL-only pipeline is preserved without a sidecar. Its second
+pipeline selects live, so sparse migration retains one old cell for each
+row; guard-only rejects each row. For the accepting strategies, all 203
+migrated rows agree with the publisher's actual after file and all 203 typed
+pipeline observations replay. These are **study-authored** pipelines over
+real publisher snapshots, not evidence of a FiveThirtyEight production
+pipeline. This independent history is another field drop, not a real-world
+numeric conversion.

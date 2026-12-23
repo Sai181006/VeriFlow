@@ -1,0 +1,10 @@
+schema Old {
+    dataset_url: text;
+    article_url: text;
+    live: text;
+}
+
+pipeline IndexLinks from "before.csv" as Old {
+    select dataset_url, article_url;
+    emit "index_links.csv";
+}

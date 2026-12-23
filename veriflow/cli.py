@@ -22,7 +22,7 @@ from .lineage import build_lineage, format_lineage
 from .reporting import execute_with_report
 from .semantics import SemanticError, analyze
 from .runtime import ExecutionError, execute
-from .vm import compile_program, format_bytecode
+from .vm import compile_program, format_assembly, format_bytecode
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,6 +36,7 @@ def main(argv: list[str] | None = None) -> int:
         ("explain", "Display the checked logical plan and expression IR"),
         ("optimize", "Display the optimized logical plan and folded expression IR"),
         ("bytecode", "Display executable stack-machine bytecode"),
+        ("assembly", "Display a labeled VeriFlow VM assembly listing"),
         ("lineage", "Display field-level source and output lineage"),
         ("run-report", "Execute while quarantining invalid rows and writing lineage"),
         ("benchmark", "Measure the complete compiler pipeline"),
@@ -53,6 +54,9 @@ def main(argv: list[str] | None = None) -> int:
             subcommand.add_argument("source", type=Path)
         if command == "benchmark":
             subcommand.add_argument("--iterations", type=int, default=25)
+        if command == "assembly":
+            subcommand.add_argument("--output", type=Path,
+                                    help="Write a .vasm listing; refuses to overwrite")
         if command == "generate-adapters":
             subcommand.add_argument("--output-dir", type=Path, required=True)
         if command in {"impact-check", "run-evolved-report", "compile-evolved",
@@ -138,6 +142,13 @@ def main(argv: list[str] | None = None) -> int:
                     result = asdict(benchmark(args.source, args.iterations))
                 elif args.command == "bytecode":
                     result = format_bytecode(compile_program(checked))
+                elif args.command == "assembly":
+                    result = format_assembly(checked)
+                    if args.output is not None:
+                        active_path = args.output
+                        with args.output.open("x", encoding="utf-8", newline="\n") as stream:
+                            stream.write(result + "\n")
+                        result = f"Wrote VeriFlow VM assembly to {args.output}"
                 elif args.command in {"explain", "optimize"}:
                     result = format_plan(build_plan(checked, optimized=args.command == "optimize"))
                 else:
@@ -172,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(f"{active_path}: impact error: {error}", file=sys.stderr)
         return 1
-    if args.command in {"explain", "optimize", "bytecode", "lineage", "demo",
+    if args.command in {"explain", "optimize", "bytecode", "assembly", "lineage", "demo",
                         "evolution-check", "impact-check"}:
         print(result)
     else:

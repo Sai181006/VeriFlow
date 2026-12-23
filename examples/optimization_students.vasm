@@ -1,0 +1,38 @@
+; VeriFlow VM assembly (stack machine; not x86/ARM assembly)
+; .operation directives are executed by the CSV row runtime
+.schema Student
+.field name text
+.field marks int
+.program OptimizedStudents
+.input "students.csv"
+.operation 1 REQUIRE "marks must be between 0 and 100"
+    0000  LOAD_FIELD marks
+    0001  PUSH_INT 0
+    0002  COMPARE_GE
+    0003  JUMP_IF_FALSE L1_0007
+    0004  LOAD_FIELD marks
+    0005  PUSH_INT 100
+    0006  COMPARE_LE
+L1_0007:
+.endoperation
+.operation 2 LET adjusted:int
+    0000  LOAD_FIELD marks
+    0001  PUSH_INT 2
+    0002  PUSH_INT 3
+    0003  MULTIPLY
+    0004  ADD
+    0005  PUSH_INT 1
+    0006  MULTIPLY
+    0007  PUSH_INT 0
+    0008  ADD
+.endoperation
+.operation 3 KEEP
+    0000  PUSH_BOOL true
+    0001  JUMP_IF_FALSE L3_0005
+    0002  LOAD_FIELD adjusted
+    0003  PUSH_INT 50
+    0004  COMPARE_GE
+L3_0005:
+.endoperation
+.project name, adjusted
+.emit "optimized_students.csv"
