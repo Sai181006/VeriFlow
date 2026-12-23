@@ -110,6 +110,7 @@ python -m veriflow check examples/project_students.vfl
 python -m veriflow explain examples/project_students.vfl
 python -m veriflow optimize examples/project_students.vfl
 python -m veriflow bytecode examples/project_students.vfl
+python -m veriflow assembly examples/optimization_students.vfl
 python -m veriflow lineage examples/project_students.vfl
 python -m veriflow benchmark examples/project_students.vfl --iterations 25
 python -m veriflow run examples/project_students.vfl
@@ -117,6 +118,12 @@ python -m veriflow run examples/project_students.vfl
 
 `examples/derived_students.vfl` is a compact Phase 2 example containing two
 derived fields. Use it with `ast`, `check`, `optimize`, `bytecode`, or `run`.
+The `assembly` command prints a labeled listing of the actual stack-machine
+instructions and the row-operation directives that the runtime executes. To
+save it as an artifact, use `--output examples/optimization_students.vasm`;
+the command refuses to overwrite an existing file. The checked-in
+[`optimization_students.vasm`](examples/optimization_students.vasm) is a sample.
+This is VeriFlow VM assembly, not native x86 or ARM code.
 Use `python optimization_demo.py` to see constant folding, arithmetic
 identities, and Boolean simplification directly. The existing `optimize` command
 still demonstrates its original constant-folding pass only.

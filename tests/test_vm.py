@@ -3,7 +3,7 @@ import unittest
 
 from veriflow.parser import parse
 from veriflow.semantics import analyze
-from veriflow.vm import compile_program, execute_expression, format_bytecode
+from veriflow.vm import compile_program, execute_expression, format_assembly, format_bytecode
 
 
 def checked(body: str):
@@ -33,6 +33,20 @@ class VmTests(unittest.TestCase):
         row = {"marks": Fraction(10), "divisor": Fraction(0)}
         self.assertFalse(execute_expression(left_false.operations[0].instructions, row))
         self.assertTrue(execute_expression(left_true.operations[0].instructions, row))
+
+    def test_assembly_labels_match_short_circuit_bytecode(self):
+        source = checked('keep where false and marks / divisor > 1;')
+        instructions = compile_program(source).operations[0].instructions
+        jump_offset = next(i for i, instruction in enumerate(instructions)
+                           if instruction.opcode == "JUMP_IF_FALSE")
+        target = jump_offset + instructions[jump_offset].operand + 1
+        rendered = format_assembly(source)
+        self.assertIn(f"JUMP_IF_FALSE L1_{target:04d}", rendered)
+        self.assertIn(f"L1_{target:04d}:", rendered)
+        self.assertIn(".operation 1 KEEP", rendered)
+        self.assertIn(".project marks", rendered)
+        self.assertFalse(execute_expression(instructions,
+                                           {"marks": Fraction(10), "divisor": Fraction(0)}))
 
 
 if __name__ == "__main__":

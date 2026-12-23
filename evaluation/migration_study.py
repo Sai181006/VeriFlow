@@ -17,6 +17,7 @@ from veriflow.semantics import analyze
 
 from .run_study import CASE_NAMES, CASES, DATA, ROOT
 from .real_history.prepare_moh_icu import verify as verify_moh_history
+from .real_history.fivethirtyeight_index.verify_history import verify as verify_fivethirtyeight_history
 
 
 HISTORY = ROOT / "real_history"
@@ -24,14 +25,16 @@ CONTROLS = ROOT / "controls"
 STRATEGIES = ("sparse", "guard-only", "full-row")
 
 
-def compare_actual_after(bundle: Path, actual_after_path: Path) -> dict[str, int]:
+def compare_actual_after(bundle: Path, actual_after_path: Path,
+                         keys: tuple[str, ...]) -> dict[str, int]:
     with actual_after_path.open(encoding="utf-8", newline="") as stream:
-        expected = {(row["date"], row["state"]): row for row in csv.DictReader(stream)}
+        expected = {tuple(row[name] for name in keys): row
+                    for row in csv.DictReader(stream)}
     mismatches = checked = 0
     with (bundle / "migrated.csv").open(encoding="utf-8", newline="") as stream:
         for row in csv.DictReader(stream):
             row.pop("_veriflow_id")
-            actual = expected.get((row["date"], row["state"]))
+            actual = expected.get(tuple(row[name] for name in keys))
             checked += 1
             mismatches += actual != row
     return {"actual_after_rows_checked": checked,
@@ -40,7 +43,8 @@ def compare_actual_after(bundle: Path, actual_after_path: Path) -> dict[str, int
 
 def evaluate_case(label: str, source_path: Path, evolution_path: Path,
                   input_path: Path, repetitions: int = 3,
-                  actual_after_path: Path | None = None) -> dict:
+                  actual_after_path: Path | None = None,
+                  actual_after_keys: tuple[str, ...] = ("date", "state")) -> dict:
     checked = analyze(parse(source_path.read_text(encoding="utf-8")))
     evolution = compile_evolution(parse_evolution(
         evolution_path.read_text(encoding="utf-8")))
@@ -57,7 +61,8 @@ def evaluate_case(label: str, source_path: Path, evolution_path: Path,
                 entry.pop("bundle")
                 entry["bundle_bytes"] = sum(path.stat().st_size for path in bundle.iterdir())
                 if actual_after_path is not None:
-                    entry.update(compare_actual_after(bundle, actual_after_path))
+                    entry.update(compare_actual_after(bundle, actual_after_path,
+                                                      actual_after_keys))
                 samples.append(entry)
         metrics = {key: value for key, value in samples[0].items()
                    if key not in {"elapsed_ms", "bundle_bytes"}}
@@ -80,6 +85,7 @@ def evaluate_case(label: str, source_path: Path, evolution_path: Path,
 
 def main() -> None:
     history_counts = verify_moh_history()
+    index_history_counts = verify_fivethirtyeight_history()
     cases = []
     for dataset, names in CASE_NAMES.items():
         for case in names:
@@ -101,9 +107,18 @@ def main() -> None:
                                    HISTORY / "moh_icu_evolution.vfl",
                                    HISTORY / "moh_icu_2021_before.csv",
                                    actual_after_path=HISTORY / "moh_icu_2021_after.csv"))
+    index = HISTORY / "fivethirtyeight_index"
+    for variant in ("preserved", "recovered"):
+        cases.append(evaluate_case(f"fivethirtyeight_index.real_{variant}",
+                                   index / f"{variant}.vfl",
+                                   index / "evolution.vfl",
+                                   index / "before.csv",
+                                   actual_after_path=index / "after.csv",
+                                   actual_after_keys=("dataset_url", "article_url")))
     output = {"python": platform.python_version(), "platform": platform.platform(),
               "repetitions": 3,
               "moh_history": history_counts,
+              "fivethirtyeight_history": index_history_counts,
               "history_scope": "Documented 2018 NYC311 field additions on two transcribed 2016 records; added values are explicit empty defaults, not official backfill",
               "cases": cases}
     target = ROOT / "migration-results.json"

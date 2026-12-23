@@ -118,6 +118,30 @@ class CliTests(unittest.TestCase):
             self.assertIn("COMPARE_GE", stdout)
             self.assertFalse((Path(folder) / "out.csv").exists())
 
+    def test_assembly_writes_listing_without_overwriting(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "program.vfl"
+            listing = root / "program.vasm"
+            source.write_text('schema S { marks: int; } '
+                              'pipeline P from "missing.csv" as S {'
+                              ' keep where marks >= 40; select marks; emit "out.csv"; }',
+                              encoding="utf-8")
+            stdout, stderr = StringIO(), StringIO()
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                status = main(["assembly", str(source), "--output", str(listing)])
+            self.assertEqual((status, stderr.getvalue()), (0, ""))
+            self.assertIn("Wrote VeriFlow VM assembly", stdout.getvalue())
+            content = listing.read_text(encoding="utf-8")
+            self.assertIn("LOAD_FIELD marks", content)
+            self.assertIn(".operation 1 KEEP", content)
+            self.assertIn(".emit \"out.csv\"", content)
+            self.assertFalse((root / "out.csv").exists())
+            with redirect_stdout(StringIO()), redirect_stderr(stderr):
+                status = main(["assembly", str(source), "--output", str(listing)])
+            self.assertEqual(status, 1)
+            self.assertEqual(listing.read_text(encoding="utf-8"), content)
+
     def test_diagnostics_include_source_line_and_caret(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "bad.vfl"
