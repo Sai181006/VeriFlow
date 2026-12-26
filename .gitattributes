@@ -1,0 +1,3 @@
+# Data files are checked by hash, so Git must never change their line endings.
+*.csv -text
+*.raw -text

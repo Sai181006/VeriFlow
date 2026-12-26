@@ -19,7 +19,7 @@ class RuntimeTests(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
-        self.root = Path(self.folder.name)
+        self.root = Path(self.folder.name).resolve()
         self.source = self.root / "program.vfl"
         self.source.write_text(PROGRAM, encoding="utf-8")
         self.checked = analyze(parse(PROGRAM))

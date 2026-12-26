@@ -1,5 +1,5 @@
 {
-  "git_base_revision": "8d821bd7cf928b1129d4089b30f39b3e94c85c85",
+  "git_base_revision": "d4cd6712f9a6a4f1de12debb15018508227ae0d5",
   "python": "3.13.18",
   "file_sha256": {
     "README.md": "43f4dcbb7a214573af85ffb805b148ed8de7db0bbef63f2ccaa1706b4354aa98",
@@ -51,7 +51,7 @@
     "tests/test_parser.py": "d7bedc825563276e0882fe7af5701fada06b5146d1dd0a84b69e9283aa17389b",
     "tests/test_phase_three.py": "aa2b00125381deda111963ba8f25cec1a9dc4a4b4d9816d246261feeadd4f7b6",
     "tests/test_recovery.py": "20ba2e95d4d06e475ce8b31dc27fa79582ba4d1d920f0520a479028546048f70",
-    "tests/test_runtime.py": "82fe034f1e3e744559df41d814ca58a9d94cf089190bb338f97a22ebd26b93e6",
+    "tests/test_runtime.py": "2dce91116656670093eb66da27746bd7d4a4ae9419f95a3251bf6817c4e0d931",
     "tests/test_semantics.py": "56e2b89f9fa84df06373bab64af92706d1a3b48f6d1c1b7c5a056c8191b0c9e9",
     "tests/test_vm.py": "016192d9c205e9314c80be17fc43073730e447e7c2887a835474a15d7e17a547",
     "evaluation/csv_parity.py": "aa0b3ea94298cdeb3f0b8276f30ca66157cd62cc9ccdf4ac17848a644a677873",
