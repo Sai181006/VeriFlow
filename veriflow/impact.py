@@ -10,7 +10,7 @@ from decimal import Decimal
 from fractions import Fraction
 from typing import Any
 
-from .evolution import EvolutionPlan, MissingInformationError, migrate_forward
+from .evolution import EvolutionPlan, MissingInformationError, migrate_forward, plain_text
 from .semantics import CheckedProgram, TypedExpression
 from .vm import BytecodeProgram, compile_program, execute_expression
 
@@ -175,7 +175,7 @@ def adapt_record(plan: EvolutionPlan, new_record: dict[str, Any],
             elif source_type == "decimal":
                 value = Decimal(str(value))
             elif source_type == "text":
-                value = str(value)
+                value = plain_text(value)
             elif source_type == "bool":
                 value = _typed(value, "bool")
             result[mapping.sources[0]] = value

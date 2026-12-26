@@ -11,6 +11,7 @@ from veriflow.evolved import compile_evolved_pipeline, execute_evolved
 from veriflow.impact import Observation, analyze_impact, observe
 from veriflow.migration import replay_migration, run_migration
 from veriflow.parser import parse
+from veriflow.runtime import _valid
 from veriflow.semantics import analyze
 
 
@@ -265,6 +266,83 @@ class MigrationTests(unittest.TestCase):
                 rejected = list(csv.reader(stream))
             self.assertEqual(len(rejected[0]), 3)
             self.assertEqual(len(rejected[1]), 3)
+
+    def test_deleted_edited_or_missing_files_fail_replay(self):
+        checked, plan = scenario('keep where score > 40; select name;',
+                                 'convert score to score;')
+
+        def drop_last(name):
+            def change(bundle):
+                lines = (bundle / name).read_text(encoding='utf-8').splitlines(True)
+                (bundle / name).write_text(''.join(lines[:-1]), encoding='utf-8')
+            return change
+
+        def drop_row_everywhere(bundle):
+            for name in ('migrated.csv', 'ledger.jsonl', 'replay.jsonl'):
+                drop_last(name)(bundle)
+
+        def unseal(bundle):
+            path = bundle / 'manifest.json'
+            manifest = json.loads(path.read_text(encoding='utf-8'))
+            del manifest['files']
+            path.write_text(json.dumps(manifest), encoding='utf-8')
+
+        changes = {
+            'should hold 3 migrated rows, found 2': drop_row_everywhere,
+            'rejects.csv': drop_last('rejects.csv'),
+            'replay.jsonl': drop_last('replay.jsonl'),
+            'no file hashes': unseal,
+        }
+        with TemporaryDirectory(dir=ROOT / 'evaluation') as directory:
+            root = Path(directory)
+            source = root / 'pipeline.vfl'
+            source.write_text('source path supplied to run_migration', encoding='utf-8')
+            data = root / 'input.csv'
+            data.write_text('score,name\n40.7,Ada\n41.0,Bob\n42.0,Cy\ninvalid,No\n', encoding='utf-8')
+            for number, (message, change) in enumerate(changes.items()):
+                with self.subTest(message):
+                    bundle = root / str(number)
+                    result = run_migration(checked, plan, source, bundle, input_path=data)
+                    self.assertEqual(len(replay_migration(bundle, expected_digest=result.bundle_sha256)), 3)
+                    change(bundle)
+                    with self.assertRaisesRegex(ValueError, message):
+                        replay_migration(bundle)
+            bundle = root / 'missing'
+            run_migration(checked, plan, source, bundle, input_path=data)
+            (bundle / 'rejects.csv').unlink()
+            with self.assertRaises(FileNotFoundError):
+                replay_migration(bundle)
+
+    def test_a_rewritten_manifest_needs_the_printed_fingerprint(self):
+        checked, plan = scenario('select name;', 'rename score to mark;', new='mark: decimal; name: text;')
+        with TemporaryDirectory(dir=ROOT / 'evaluation') as directory:
+            root = Path(directory)
+            source = root / 'pipeline.vfl'
+            source.write_text('source path supplied to run_migration', encoding='utf-8')
+            data = root / 'input.csv'
+            data.write_text('score,name\n1,Ada\n', encoding='utf-8')
+            first = run_migration(checked, plan, source, root / 'first', input_path=data)
+            run_migration(checked, plan, source, root / 'other', input_path=data)
+            with self.assertRaisesRegex(ValueError, 'fingerprint differs'):
+                replay_migration(root / 'other', expected_digest=first.bundle_sha256)
+
+    def test_small_decimals_stay_readable_by_veriflow(self):
+        values = ('0.0000001', '-0.00000000000000000001', '2.50', '0.00000000', '123456789012345678901234567890.5')
+        for rules, new in (('rename score to mark;', 'mark: decimal; name: text;'),
+                           ('convert score to score;', 'score: text; name: text;')):
+            with self.subTest(rules), TemporaryDirectory(dir=ROOT / 'evaluation') as directory:
+                checked, plan = scenario('select name;', rules, new=new)
+                root = Path(directory)
+                source = root / 'pipeline.vfl'
+                source.write_text('source path supplied to run_migration', encoding='utf-8')
+                data = root / 'input.csv'
+                data.write_text('score,name\n' + ''.join(f'{v},row\n' for v in values), encoding='utf-8')
+                result = run_migration(checked, plan, source, root / 'bundle', input_path=data)
+                self.assertEqual(result.rejected, 0)
+                with (root / 'bundle' / 'migrated.csv').open(newline='', encoding='utf-8') as stream:
+                    written = [row[1] for row in list(csv.reader(stream))[1:]]
+                self.assertEqual(written, list(values))
+                self.assertTrue(all(_valid(value, 'decimal') for value in written))
 
 
 if __name__ == '__main__':

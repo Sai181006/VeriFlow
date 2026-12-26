@@ -33,7 +33,7 @@ does not need the original `.vfl` files. The bundle contains:
 | File | Role |
 | --- | --- |
 | `program.json` | Compiled new-schema bindings and VM bytecode. |
-| `manifest.json` | Format version, strategy, and compiled-program digest. |
+| `manifest.json` | Format version, strategy, compiled-program digest, row counts, and the SHA-256 of every file below except `summary.json`. |
 | `migrated.csv` | New-schema columns and `_veriflow_id` for every accepted row. |
 | `ledger.jsonl` | Row IDs, admitted/recovered mode, certified guarded fields, migrated-row digest, and sidecar digest. |
 | `sidecar.jsonl` | Retained old cells for recovered rows, joined by row ID. |
@@ -42,9 +42,15 @@ does not need the original `.vfl` files. The bundle contains:
 | `summary.json` | Counts, bytes, duration, and observation mismatch count. |
 
 Replay checks the compiled-program digest, unique row IDs, ledger order, and
-each migrated row and sidecar digest before running the VM. These unkeyed
-digests detect accidental mismatches and corruption; a party able to rewrite
-the files and digests can forge a bundle. The UUID persists within the bundle
+each migrated row and sidecar digest before running the VM. It then compares
+the row count and every file hash with the manifest, so a row deleted from all
+files at once, an edited reject list, or a missing file is refused. Bundles
+made before format version 2 have no file hashes and must be migrated again.
+
+The hashes are unkeyed and stored in the bundle, so a party able to rewrite
+every file and the manifest can still forge one. `migrate-run` therefore
+prints `bundle_sha256`, the hash of the manifest. Keep it somewhere else and
+pass it to `replay-migration --expect` to rule that out. The UUID persists within the bundle
 but is not an identifier supplied by the source dataset. The prototype does
 not provide authenticated storage or cross-bundle identity continuity.
 

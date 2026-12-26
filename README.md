@@ -1,5 +1,7 @@
 # VeriFlow
 
+[![Tests](https://github.com/Sai181006/VeriFlow/actions/workflows/tests.yml/badge.svg)](https://github.com/Sai181006/VeriFlow/actions/workflows/tests.yml)
+
 VeriFlow is a small compiler for safe CSV pipelines and bidirectional schema
 evolution. It parses a SQL-like language, builds an AST, performs type and symbol
 checks, optimizes a typed IR, emits stack-machine bytecode, and executes it in a
@@ -152,6 +154,10 @@ python -m veriflow compile-evolved evaluation/cases/iris.strict.vfl --evolution 
 python -m veriflow migrate-run evaluation/cases/iris.strict.vfl --evolution evaluation/cases/iris.evolution.vfl --input evaluation/data/iris.csv --bundle iris-strict-bundle
 python -m veriflow replay-migration --bundle iris-strict-bundle
 ```
+
+Replay fails if any row or file in the bundle was edited, deleted, or added.
+To also catch someone rewriting the whole bundle, keep the `bundle_sha256` that
+`migrate-run` prints and pass it to `replay-migration --expect`.
 
 The bundle directory must not already exist. `migrate-run` also accepts
 `--strategy guard-only` or `--strategy full-row` for baseline comparisons.

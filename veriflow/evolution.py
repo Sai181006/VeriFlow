@@ -226,11 +226,16 @@ def compile_evolution(program: EvolutionProgram) -> EvolutionPlan:
                          tuple(dict.fromkeys(detections)))
 
 
+def plain_text(value: Any) -> str:
+    """Write a value the way VeriFlow reads it: decimals never use an exponent (1E-7)."""
+    return format(value, "f") if isinstance(value, Decimal) else str(value)
+
+
 def _convert(value: Any, target_type: str) -> Any:
     if value is None:
         return None
     if target_type == "text":
-        return str(value)
+        return plain_text(value)
     if target_type == "int":
         return int(Decimal(str(value)))
     if target_type == "decimal":

@@ -95,6 +95,10 @@ Recovered rows may carry per-field guard certificates for other observed fields
 whose guards passed before migration; the [mixed-guard regression](../tests/test_migration.py)
 tests this alongside one retained field.
 
+The recorded byte counts come from Windows and from bundles made before format
+version 2. Newer bundles add row counts and file hashes to `manifest.json`, under
+1 KB per bundle. Accepted, recovered and rejected row counts are unchanged.
+
 Use `python -m evaluation.run_study --fetch` only to refetch the three UCI raw
 files. The ordinary run uses the included files and needs no network access.
 It rewrites the prepared projections and `results.json`.

@@ -12,13 +12,18 @@ import tempfile
 from time import perf_counter
 from uuid import uuid4
 
-from .evolution import EvolutionPlan, migrate_forward
+from .evolution import EvolutionPlan, migrate_forward, plain_text
 from .evolved import (EvolvedProgram, compile_evolved_pipeline, execute_evolved,
                       load_evolved_pipeline, operation_source_fields)
 from .impact import Observation, analyze_impact, observe
 from .recovery import plan_recovery
 from .runtime import _valid
 from .semantics import CheckedProgram
+
+
+FORMAT_VERSION = 2
+# Every file that carries data or results. summary.json is left out because it reports the digest.
+SEALED_FILES = ("program.json", "migrated.csv", "sidecar.jsonl", "ledger.jsonl", "rejects.csv", "replay.jsonl")
 
 
 @dataclass(frozen=True)
@@ -35,12 +40,13 @@ class MigrationResult:
     sidecar_bytes: int
     ledger_bytes: int
     elapsed_ms: float
+    bundle_sha256: str
 
 
 def _cell(value: object) -> str:
     if isinstance(value, bool):
         return str(value).lower()
-    return str(value)
+    return plain_text(value)
 
 
 def _old_value(raw: str, kind: str) -> object:
@@ -68,12 +74,61 @@ def _program_digest(program: EvolvedProgram) -> str:
     return _json_digest(asdict(program))
 
 
+def _file_digest(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def bundle_digest(bundle: Path) -> str:
+    """One fingerprint for a whole bundle: the manifest, which lists every other file's hash."""
+    return _file_digest(bundle / "manifest.json")
+
+
+def _write_manifest(bundle: Path, program: EvolvedProgram, strategy: str,
+                    row_counts: dict[str, int] | None) -> None:
+    manifest: dict[str, object] = {"format_version": FORMAT_VERSION,
+                                   "program_sha256": _program_digest(program),
+                                   "strategy": strategy}
+    if row_counts is not None:
+        manifest["rows"] = row_counts
+        manifest["files"] = {name: _file_digest(bundle / name) for name in SEALED_FILES}
+    (bundle / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+def _check_seal(bundle: Path, rows_replayed: int, expected_digest: str | None) -> None:
+    """Refuse a bundle whose files no longer match what the migration wrote."""
+    if expected_digest is not None and bundle_digest(bundle) != expected_digest:
+        raise ValueError("Bundle fingerprint differs from the expected one")
+    manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
+    files, rows = manifest.get("files"), manifest.get("rows")
+    if manifest.get("format_version") != FORMAT_VERSION or not isinstance(files, dict) or (
+            set(files) != set(SEALED_FILES) or not isinstance(rows, dict)):
+        raise ValueError("Bundle has no file hashes; run migrate-run again to create one that does")
+    if rows.get("migrated") != rows_replayed:
+        raise ValueError(f"Bundle should hold {rows.get('migrated')} migrated rows, found {rows_replayed}")
+    changed = [name for name in SEALED_FILES if files[name] != _file_digest(bundle / name)]
+    if changed:
+        raise ValueError(f"Bundle files changed after the migration: {', '.join(changed)}")
+
+
 def _observation_json(observation: Observation) -> dict[str, object]:
     return {"outcome": observation.outcome, "message": observation.message,
             "values": [_cell(value) for value in observation.values]}
 
 
-def replay_migration(bundle: Path, program: EvolvedProgram | None = None) -> list[Observation]:
+def replay_migration(bundle: Path, program: EvolvedProgram | None = None, *,
+                     expected_digest: str | None = None) -> list[Observation]:
+    """Replay a finished bundle and check that nothing in it was edited, added, or deleted.
+
+    The hashes sit inside the bundle, so someone who rewrites every file and the manifest can
+    still fool this check. Pass the ``bundle_sha256`` printed by migrate-run to rule that out.
+    """
+    observations = _replay_rows(bundle, program)
+    _check_seal(bundle, len(observations), expected_digest)
+    return observations
+
+
+def _replay_rows(bundle: Path, program: EvolvedProgram | None = None) -> list[Observation]:
     """Verify ID/row associations and execute the compiled new-schema plan."""
     manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
     persisted = load_evolved_pipeline(bundle / "program.json")
@@ -174,10 +229,7 @@ def run_migration(checked: CheckedProgram, evolution: EvolutionPlan,
     try:
         (temporary / "program.json").write_text(json.dumps(asdict(compiled), indent=2) + "\n",
                                                   encoding="utf-8")
-        (temporary / "manifest.json").write_text(json.dumps({
-            "format_version": 1, "program_sha256": _program_digest(compiled),
-            "strategy": strategy,
-        }, indent=2) + "\n", encoding="utf-8")
+        _write_manifest(temporary, compiled, strategy, None)
         with input_path.open(encoding="utf-8-sig", newline="") as input_stream, (
                 temporary / "migrated.csv").open("w", encoding="utf-8", newline="") as migrated_stream, (
                 temporary / "sidecar.jsonl").open("w", encoding="utf-8") as sidecar_stream, (
@@ -278,7 +330,7 @@ def run_migration(checked: CheckedProgram, evolution: EvolutionPlan,
                 else:
                     admitted += 1
                 old_observations.append(old_observation)
-        replayed = replay_migration(temporary)
+        replayed = _replay_rows(temporary)
         mismatches = sum(left != right for left, right in zip(old_observations, replayed, strict=True))
         if mismatches:
             raise ValueError(f"Migration replay changed {mismatches} old observations")
@@ -288,12 +340,15 @@ def run_migration(checked: CheckedProgram, evolution: EvolutionPlan,
                 next(reader)
                 for row, observation in zip(reader, replayed, strict=True):
                     stream.write(json.dumps({"id": row[0], **_observation_json(observation)}) + "\n")
+        _write_manifest(temporary, compiled, strategy, {
+            "input": total, "migrated": admitted + recovered, "recovered": recovered, "rejected": rejected})
         result = MigrationResult(str(bundle), strategy, total, admitted, recovered, rejected,
                                  retained_cells, mismatches,
                                  (temporary / "migrated.csv").stat().st_size,
                                  (temporary / "sidecar.jsonl").stat().st_size,
                                  (temporary / "ledger.jsonl").stat().st_size,
-                                 round((perf_counter() - start) * 1000, 3))
+                                 round((perf_counter() - start) * 1000, 3),
+                                 bundle_digest(temporary))
         (temporary / "summary.json").write_text(json.dumps(asdict(result), indent=2) + "\n",
                                                   encoding="utf-8")
         os.rename(temporary, bundle)

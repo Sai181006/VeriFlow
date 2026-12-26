@@ -15,7 +15,7 @@ from .evolution import compile_evolution, format_compatibility, generate_adapter
 from .evolution_parser import parse_evolution
 from .evolved import compile_evolved_pipeline
 from .impact import analyze_impact, format_impact
-from .migration import replay_migration, run_migration
+from .migration import bundle_digest, replay_migration, run_migration
 from .readiness import format_readiness, inspect_readiness
 from .parser import ParseError, parse
 from .lineage import build_lineage, format_lineage
@@ -67,6 +67,9 @@ def main(argv: list[str] | None = None) -> int:
                                     help="Measure guard coverage on a legacy CSV")
         if command in {"migrate-run", "replay-migration"}:
             subcommand.add_argument("--bundle", type=Path, required=True)
+        if command == "replay-migration":
+            subcommand.add_argument("--expect", metavar="SHA256",
+                                    help="The bundle_sha256 that migrate-run printed")
         if command == "migrate-run":
             subcommand.add_argument("--input", type=Path,
                                     help="Override the old CSV path named in the pipeline")
@@ -75,11 +78,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "replay-migration":
         try:
-            observations = replay_migration(args.bundle)
+            observations = replay_migration(args.bundle, expected_digest=args.expect)
         except (OSError, UnicodeError, ValueError, KeyError, csv.Error) as error:
             print(f"{args.bundle}: replay error: {error}", file=sys.stderr)
             return 1
-        print(json.dumps({"rows_replayed": len(observations),
+        print(json.dumps({"bundle_sha256": bundle_digest(args.bundle), "rows_replayed": len(observations),
                           "outcomes": {kind: sum(item.outcome == kind for item in observations)
                                        for kind in ("emitted", "filtered", "rejected",
                                                     "expression-error")}}, indent=2))

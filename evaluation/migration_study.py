@@ -65,9 +65,9 @@ def evaluate_case(label: str, source_path: Path, evolution_path: Path,
                                                       actual_after_keys))
                 samples.append(entry)
         metrics = {key: value for key, value in samples[0].items()
-                   if key not in {"elapsed_ms", "bundle_bytes"}}
+                   if key not in {"elapsed_ms", "bundle_bytes", "bundle_sha256"}}
         if any({key: value for key, value in sample.items()
-                if key not in {"elapsed_ms", "bundle_bytes"}} != metrics
+                if key not in {"elapsed_ms", "bundle_bytes", "bundle_sha256"}} != metrics
                for sample in samples):
             raise AssertionError(f"{label}/{strategy}: nondeterministic counts or byte lengths")
         if metrics["observation_mismatches"]:
